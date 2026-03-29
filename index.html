@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Folluther Studio - Execution Tracker Pro</title>
+    
+    <!-- PWA / Mobile App Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0a0a0f">
+    
+    <!-- Core UI & Logic -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    
+    <style>
+        :root {
+            --bg: #0a0a0f;
+            --surface: #12121a;
+            --surface-hover: #1a1a26;
+            --border: rgba(255, 255, 255, 0.08);
+            --amber: #f5c542;
+            --teal: #00e5a0;
+            --purple: #a78bfa;
+            --red: #ff5f6d;
+            --text: #f0efea;
+            --muted: #62627a;
+            --money: #4ade80;
+        }
+
+        body {
+            font-family: 'DM Mono', monospace;
+            background-color: var(--bg);
+            color: var(--text);
+            background-image: 
+                linear-gradient(var(--border) 1px, transparent 1px),
+                linear-gradient(90deg, var(--border) 1px, transparent 1px);
+            background-size: 40px 40px;
+            background-attachment: fixed;
+            overscroll-behavior-y: contain;
+        }
+
+        .syne { font-family: 'Syne', sans-serif; }
+        
+        .glass {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(10px);
+            border-radius: 1.5rem;
+        }
+
+        /* Checkbox Styling */
+        .checkbox-custom {
+            width: 22px; height: 22px;
+            border: 2px solid var(--muted);
+            border-radius: 6px;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center;
+            background: rgba(255,255,255,0.02);
+        }
+
+        .task-item.done .checkbox-custom, .idea-card.done .checkbox-custom {
+            background: var(--amber);
+            border-color: var(--amber);
+            box-shadow: 0 0 15px rgba(245, 197, 66, 0.4);
+        }
+        
+        .task-item.done .checkbox-custom::after, .idea-card.done .checkbox-custom::after {
+            content: '✓'; color: #000; font-weight: 900; font-size: 14px;
+        }
+
+        .task-item.done span, .idea-card.done .idea-text { color: var(--muted); text-decoration: line-through; }
+        
+        .income-glow {
+            text-shadow: 0 0 10px rgba(74, 222, 128, 0.6);
+            color: var(--money);
+            font-weight: 800;
+        }
+
+        .calendar-day {
+            aspect-ratio: 1;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            font-size: 0.65rem; border-radius: 6px;
+            cursor: pointer; border: 1px solid transparent;
+            transition: all 0.2s; line-height: 1;
+            color: var(--muted);
+        }
+
+        .calendar-day.active {
+            border-color: var(--amber);
+            background: rgba(245, 197, 66, 0.05);
+            color: var(--amber); font-weight: bold;
+        }
+
+        .calendar-day.has-data { background: rgba(245, 197, 66, 0.15); color: var(--amber); }
+        .calendar-day.today { box-shadow: inset 0 0 0 1px var(--teal); color: var(--text); }
+
+        .pct-label { font-size: 0.45rem; margin-top: 1px; opacity: 0.8; }
+
+        .tab-btn {
+            border: 1px solid transparent;
+            color: var(--muted);
+        }
+        .tab-btn.active {
+            background: var(--amber); color: black; font-weight: bold;
+            border-color: var(--amber);
+        }
+
+        .clock-container { font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+
+        @keyframes pulse-glow {
+            0% { box-shadow: 0 0 0 0 rgba(0, 229, 160, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(0, 229, 160, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(0, 229, 160, 0); }
+        }
+
+        .sync-active { animation: pulse-glow 2s infinite; }
+        .custom-scrollbar::-webkit-scrollbar { width: 0px; height: 0px; }
+
+        .modal-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(4px);
+            display: none; align-items: center; justify-content: center; z-index: 100;
+        }
+        .modal-content {
+            background: var(--surface); border: 1px solid var(--border); padding: 2rem;
+            border-radius: 1.5rem; width: 90%; max-width: 400px;
+        }
+
+        .table-log td { padding: 12px 16px; background: rgba(255,255,255,0.02); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+        
+        .swot-box {
+            background: rgba(255,255,255,0.02); border: 1px solid var(--border);
+            border-radius: 1rem; padding: 1.25rem;
+            transition: all 0.3s ease;
+        }
+
+        .swot-input {
+            width: 100%; background: transparent; 
+            font-size: 0.75rem; line-height: 1.6;
+            height: 100px; outline: none; resize: none;
+            color: var(--text); border: none;
+            padding-top: 8px;
+        }
+        .swot-input::placeholder { color: rgba(255,255,255,0.15); font-style: italic; }
+
+        .idea-card {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--border);
+            border-radius: 1rem;
+            padding: 1.25rem;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+            position: relative;
+        }
+        .idea-card:hover { border-color: var(--purple); background: rgba(167, 139, 250, 0.03); transform: translateY(-2px); }
+        .idea-card.done { border-color: rgba(0, 229, 160, 0.15); background: rgba(0, 229, 160, 0.01); opacity: 0.6; }
+
+        .history-accordion-btn {
+            width: 100%; display: flex; justify-content: space-between; align-items: center;
+            padding: 1rem 1.5rem; background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border); border-radius: 1rem; cursor: pointer; transition: all 0.2s;
+        }
+        .history-accordion-btn:hover { background: rgba(255, 255, 255, 0.05); border-color: var(--purple); }
+        
+        .history-content { max-height: 0; overflow: hidden; transition: max-height 0.4s ease-out, opacity 0.3s; opacity: 0; }
+        .history-content.open { max-height: 2000px; opacity: 1; padding-top: 1rem; }
+
+        .goal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
+
+        .target-label {
+            font-size: 7px; color: var(--muted); font-weight: bold; text-transform: uppercase; background: rgba(255,255,255,0.03); padding: 1px 4px; border-radius: 3px;
+        }
+
+        .mini-progress-bg {
+            height: 3px; width: 100%; background: rgba(255,255,255,0.05); border-radius: 10px; margin-top: 4px; overflow: hidden;
+        }
+        .mini-progress-fill {
+            height: 100%; background: var(--money); width: 0%; transition: width 0.8s ease-in-out;
+        }
+
+        .pct-trigger {
+            font-size: 7px; color: var(--teal); font-weight: 900; margin-left: 4px;
+        }
+
+        .ref-link-btn {
+            display: inline-flex; align-items: center; gap: 4px; background: rgba(167, 139, 250, 0.1); color: var(--purple); font-size: 9px; font-weight: 700; padding: 4px 8px; border-radius: 6px; margin-top: 8px; border: 1px solid rgba(167, 139, 250, 0.2); transition: all 0.2s;
+        }
+        .ref-link-btn:hover { background: var(--purple); color: #000; }
+
+        .prompt-card {
+            background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border); border-radius: 1.25rem; padding: 1.5rem; transition: all 0.2s;
+        }
+        .prompt-card:hover { border-color: var(--teal); background: rgba(0, 229, 160, 0.02); }
+        .prompt-title { font-family: 'Syne', sans-serif; font-weight: 800; color: var(--teal); text-transform: uppercase; letter-spacing: 1px; font-size: 11px; }
+        .prompt-content { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); line-height: 1.6; white-space: pre-wrap; }
+
+        .insight-highlight-card {
+            background: linear-gradient(135deg, rgba(167, 139, 250, 0.05) 0%, transparent 100%);
+            border: 1px solid var(--border); border-radius: 1.5rem; padding: 2rem;
+        }
+        .insight-number { font-family: 'Syne', sans-serif; font-weight: 900; font-size: 2.5rem; line-height: 1; letter-spacing: -2px; }
+
+        #review-period {
+            color: var(--purple) !important; font-weight: 800 !important; letter-spacing: 1px; background-color: transparent; border: none; cursor: pointer;
+        }
+        #review-period option { background: #12121a; color: var(--purple); }
+
+        /* Specific Insight Styles */
+        .stat-grid-card { background: rgba(255,255,255,0.02); border: 1px solid var(--border); padding: 1.5rem; border-radius: 1.25rem; display: flex; flex-direction: column; justify-content: center; }
+        .stat-label { font-size: 8px; color: var(--muted); font-weight: 800; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 4px; }
+        .stat-value { font-family: 'Syne', sans-serif; font-size: 1.5rem; font-weight: 800; }
+        .q-card { border-left: 4px solid var(--purple); }
+        .perf-tag { font-size: 8px; font-weight: 900; padding: 2px 6px; border-radius: 4px; text-transform: uppercase; }
+        .perf-low { background: rgba(255, 95, 109, 0.1); color: var(--red); }
+        .perf-med { background: rgba(245, 197, 66, 0.1); color: var(--amber); }
+        .perf-high { background: rgba(0, 229, 160, 0.1); color: var(--teal); }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8 pb-12">
+
+    <!-- Name Modal -->
+    <div id="name-modal" class="modal-overlay">
+        <div class="modal-content space-y-4">
+            <h3 class="syne font-bold text-amber-400 uppercase tracking-widest text-center">Identity Alias</h3>
+            <input type="text" id="new-alias-input" maxlength="20" class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-amber-400 text-center" placeholder="Folluther_Agent">
+            <div class="flex gap-2">
+                <button onclick="saveAlias()" class="flex-1 bg-amber-400 text-black syne font-bold py-2 rounded-xl text-xs uppercase">Save</button>
+                <button onclick="closeModal()" class="flex-1 bg-white/5 syne font-bold py-2 rounded-xl text-xs uppercase">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-5xl mx-auto space-y-6">
+        <!-- Header Section -->
+        <header class="border-b-2 border-white/5 pb-6">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 mb-8">
+                <div class="space-y-2">
+                    <div class="flex items-center gap-4 mb-1">
+                        <p class="text-[10px] tracking-[0.3em] text-amber-400 font-bold uppercase">FOLLUTHER STUDIO - 2026</p>
+                        <span id="day-badge" class="syne bg-[#f5c542] text-black px-3 py-0.5 rounded font-black text-[9px] tracking-tighter uppercase">DAY 1</span>
+                    </div>
+                    <h1 class="syne text-5xl md:text-6xl font-extrabold leading-none uppercase">
+                        EXECUTION<br><span class="text-[#f5c542]">TRACKER</span>
+                    </h1>
+                    <div class="clock-container flex gap-4 pt-2">
+                        <div class="flex flex-col">
+                            <span class="text-[9px] text-muted uppercase tracking-widest font-bold">Jakarta (WIB)</span>
+                            <span id="clock-jkt" class="text-sm font-bold text-teal-400">00:00:00</span>
+                        </div>
+                        <div class="border-l border-white/10 pl-4 flex flex-col">
+                            <span class="text-[9px] text-muted uppercase tracking-widest font-bold">New York (USA)</span>
+                            <span id="clock-usa" class="text-sm font-bold text-amber-400">00:00:00</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Navigation -->
+            <div class="flex flex-col md:flex-row items-center justify-between gap-4">
+                <div class="flex w-full md:w-auto gap-2 overflow-x-auto custom-scrollbar">
+                    <button id="btn-daily" onclick="setView('daily')" class="tab-btn whitespace-nowrap px-5 py-2 rounded-xl text-[10px] uppercase transition-all active">DAILY TRACKER</button>
+                    <button id="btn-review" onclick="setView('review')" class="tab-btn whitespace-nowrap px-5 py-2 rounded-xl text-[10px] uppercase transition-all">REVIEW DASHBOARD</button>
+                    <button id="btn-ideas" onclick="setView('ideas')" class="tab-btn whitespace-nowrap px-5 py-2 rounded-xl text-[10px] uppercase transition-all">BRAIN DUMP</button>
+                    <button id="btn-strategy" onclick="setView('strategy')" class="tab-btn whitespace-nowrap px-5 py-2 rounded-xl text-[10px] uppercase transition-all">STRATEGY</button>
+                    <button id="btn-prompts" onclick="setView('prompts')" class="tab-btn whitespace-nowrap px-5 py-2 rounded-xl text-[10px] uppercase transition-all">BANK PROMPT</button>
+                    <button id="btn-insights" onclick="setView('insights')" class="tab-btn whitespace-nowrap px-5 py-2 rounded-xl text-[10px] uppercase transition-all">INSIGHTS</button>
+                </div>
+                
+                <div class="flex items-center gap-6 pr-4">
+                    <div class="flex items-center gap-3">
+                        <div id="sync-indicator" class="w-2 h-2 rounded-full bg-teal-500 opacity-50"></div>
+                        <div onclick="openModal()" class="cursor-pointer group flex items-center gap-2 border-l border-white/10 pl-6">
+                            <p id="user-id-display" class="text-[10px] text-amber-400 font-bold uppercase tracking-widest group-hover:underline">Folluther_Agent</p>
+                            <svg class="text-muted group-hover:text-amber-400" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- VIEW 1: DAILY TRACKER -->
+        <div id="view-daily" class="space-y-6">
+            <div class="glass p-5 border-l-4 border-l-money overflow-hidden">
+                <div class="goal-header">
+                    <div>
+                        <h3 class="syne text-[10px] font-bold uppercase tracking-[0.2em] text-money mb-0.5">REVENUE GOAL PROGRESS</h3>
+                        <p class="text-[11px] font-bold text-text">
+                            <span id="total-revenue-accumulated" class="income-glow">$0.00</span> 
+                            <span class="text-muted mx-1">/</span> 
+                            <span class="text-slate-500">$50,000.00</span>
+                        </p>
+                    </div>
+                    <div class="text-right">
+                        <p id="goal-pct-display" class="syne text-2xl font-black text-money leading-tight">0.0%</p>
+                        <p id="remaining-target-display" class="text-[9px] text-amber-400 font-bold uppercase tracking-tighter">REMAINING: $50,000</p>
+                    </div>
+                </div>
+                <div class="h-2 w-full bg-white/5 rounded-full overflow-hidden border border-white/10 p-0.5">
+                    <div id="goal-progress-bar" class="h-full bg-gradient-to-r from-money to-teal-400 w-0 transition-all duration-1000 shadow-[0_0_10px_rgba(74,222,128,0.2)]"></div>
+                </div>
+            </div>
+
+            <!-- ROADMAP CALENDAR (9 MONTHS) -->
+            <div class="glass p-6 overflow-hidden">
+                <div class="flex items-center justify-between mb-6 border-b border-white/5 pb-3">
+                    <h3 class="syne text-[10px] font-bold uppercase tracking-[0.2em] text-amber-400">QUARTERLY ROADMAP</h3>
+                    <button onclick="jumpToToday()" class="text-[9px] bg-white/5 hover:bg-white/10 px-3 py-1 rounded-full border border-white/10 uppercase font-bold">Today</button>
+                </div>
+                
+                <div id="calendar-grid" class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                    <!-- Programmatically populated -->
+                </div>
+            </div>
+
+            <!-- Stats Ring & Spirit Graph -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div class="lg:col-span-3 glass p-6 flex flex-col items-center justify-center">
+                    <div class="relative w-32 h-32">
+                        <canvas id="mainRing"></canvas>
+                        <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                            <span id="total-pct" class="syne text-3xl font-extrabold leading-none">0%</span>
+                            <span class="text-[8px] uppercase tracking-widest text-slate-500 mt-1 font-bold">DONE</span>
+                        </div>
+                    </div>
+                    <p id="date-display" class="text-[9px] text-amber-400 font-bold uppercase tracking-widest mt-4 text-center"></p>
+                </div>
+                <div class="lg:col-span-9 glass p-6 flex flex-col">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="syne text-[10px] font-bold uppercase tracking-[0.2em] text-purple-400">MONTHLY SPIRIT GRAPH</h3>
+                        <div class="flex items-center gap-4">
+                            <div class="flex items-center gap-2">
+                                <div class="w-2 h-2 rounded-full bg-purple-400"></div>
+                                <span class="text-[8px] font-bold text-muted uppercase">EXECUTION RATE</span>
+                            </div>
+                            <span id="consistency-val" class="text-[10px] font-black text-purple-400">0% AVG</span>
+                        </div>
+                    </div>
+                    <div class="flex-1 min-h-[150px] relative"><canvas id="spiritChart"></canvas></div>
+                </div>
+            </div>
+
+            <!-- Indicators -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="bg-white/5 border border-white/5 rounded-2xl p-5 flex justify-between items-center"><p class="text-[10px] text-slate-500 uppercase font-bold tracking-widest">OUTREACH</p><p id="stat-outreach" class="syne text-2xl font-bold text-amber-400">0/20</p></div>
+                <div class="bg-white/5 border border-white/5 rounded-2xl p-5 flex justify-between items-center"><p class="text-[10px] text-slate-500 uppercase font-bold tracking-widest">CREATION</p><p id="stat-design" class="syne text-2xl font-bold text-teal-400">0/4</p></div>
+                <div class="bg-white/5 border border-white/5 rounded-2xl p-5 flex justify-between items-center"><p class="text-[10px] text-slate-500 uppercase font-bold tracking-widest">CLOSING</p><p id="stat-closing" class="syne text-2xl font-bold text-purple-400">0/1</p></div>
+            </div>
+
+            <!-- Task Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6" id="task-container">
+                    <div class="glass p-6"><h3 class="syne text-[11px] font-bold uppercase mb-4 text-amber-400 tracking-widest border-b border-white/5 pb-2">REVENUE ENGINES</h3><div class="space-y-2" id="cat-money"></div></div>
+                    <div class="glass p-6"><h3 class="syne text-[11px] font-bold uppercase mb-4 text-teal-400 tracking-widest border-b border-white/5 pb-2">CREATION LOOP</h3><div class="space-y-2" id="cat-creation"></div></div>
+                    <div class="glass p-6"><h3 class="syne text-[11px] font-bold uppercase mb-4 text-purple-400 tracking-widest border-b border-white/5 pb-2">GROWTH & SKILL</h3><div class="space-y-2" id="cat-growth"></div></div>
+                    <div class="glass p-6"><h3 class="syne text-[11px] font-bold uppercase mb-4 text-red-400 tracking-widest border-b border-white/5 pb-2">SYSTEM AUDIT</h3><div class="space-y-2" id="cat-system"></div></div>
+                </div>
+                <div class="space-y-6">
+                    <div class="glass p-6 border-l-4 border-l-[#4ade80]">
+                        <h3 class="syne text-[11px] font-bold uppercase mb-4 tracking-widest">INCOME LOG</h3>
+                        <div class="relative">
+                            <span class="absolute left-4 top-1/2 -translate-y-1/2 text-muted font-bold">$</span>
+                            <input type="number" id="daily-income" oninput="saveIncome()" class="w-full bg-white/5 border border-white/10 rounded-xl py-3 pl-8 pr-4 text-sm font-bold outline-none focus:border-money" placeholder="0.00">
+                        </div>
+                    </div>
+                    <div class="glass p-6 flex flex-col h-full min-h-[350px]">
+                        <div class="flex justify-between mb-4"><p id="introspection-label" class="text-[10px] uppercase text-slate-500 font-bold tracking-wider">INTROSPECTION</p><span id="save-status" class="text-[9px] text-green-500 opacity-0 uppercase font-bold tracking-tighter">SYNCED</span></div>
+                        <textarea id="notes" oninput="saveNotes()" class="flex-1 bg-white/5 border border-white/5 rounded-2xl p-4 text-xs outline-none focus:border-amber-400/50 resize-none custom-scrollbar" placeholder="Lessons today?"></textarea>
+                        <div class="grid grid-cols-2 gap-2 mt-4"><button onclick="manualSave()" class="bg-amber-400 text-black py-3 rounded-lg text-[10px] uppercase font-extrabold active:scale-95 transition-all">FORCE SYNC</button><button onclick="resetDay()" class="bg-white/5 border border-white/10 py-3 rounded-lg text-[10px] uppercase font-extrabold text-red-400 active:scale-95 transition-all">RESET</button></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW 2: REVIEW -->
+        <div id="view-review" class="hidden space-y-8">
+            <div class="flex justify-between items-center bg-white/5 p-4 rounded-2xl border border-white/10">
+                <h3 class="syne font-bold uppercase text-amber-400 tracking-wider">STRATEGIC PERFORMANCE REVIEW</h3>
+                <select id="review-period" onchange="loadReview()" class="outline-none"></select>
+            </div>
+            <div class="glass p-8 overflow-hidden"><h3 class="syne text-xs font-bold text-amber-400 uppercase mb-6 tracking-widest">LOG HISTORY</h3><div class="overflow-x-auto custom-scrollbar"><table class="table-log w-full text-left"><tbody id="weekly-log-table"></tbody></table></div></div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="swot-box s border-l-4 border-l-teal-500"><h4 class="syne text-[10px] font-bold text-teal-400 uppercase tracking-widest mb-1">STRENGTHS</h4><textarea id="swot-s" oninput="saveReview()" class="swot-input custom-scrollbar" placeholder="Analyze strengths..."></textarea></div>
+                <div class="swot-box w border-l-4 border-l-red-500"><h4 class="syne text-[10px] font-bold text-red-400 uppercase tracking-widest mb-1">WEAKNESSES</h4><textarea id="swot-w" oninput="saveReview()" class="swot-input custom-scrollbar" placeholder="Analyze weaknesses..."></textarea></div>
+                <div class="swot-box o border-l-4 border-l-amber-500"><h4 class="syne text-[10px] font-bold text-amber-400 uppercase tracking-widest mb-1">OPPORTUNITIES</h4><textarea id="swot-o" oninput="saveReview()" class="swot-input custom-scrollbar" placeholder="Identify opportunities..."></textarea></div>
+                <div class="swot-box t border-l-4 border-l-purple-500"><h4 class="syne text-[10px] font-bold text-purple-400 uppercase tracking-widest mb-1">THREATS</h4><textarea id="swot-t" oninput="saveReview()" class="swot-input custom-scrollbar" placeholder="Identify threats..."></textarea></div>
+            </div>
+        </div>
+
+        <!-- VIEW 3: BRAIN DUMP -->
+        <div id="view-ideas" class="hidden space-y-6">
+            <div class="glass p-8">
+                <div class="flex justify-between items-center mb-6">
+                    <div><h3 class="syne text-xs font-bold text-purple-400 uppercase tracking-[0.3em] mb-1">BRAIN DUMP STUDIO</h3></div>
+                    <div class="flex gap-4">
+                        <div class="text-center px-4 py-2 bg-white/5 rounded-xl border border-white/5"><p id="ideas-count-active" class="syne text-lg font-bold text-purple-400">0</p><p class="text-[8px] text-muted font-bold uppercase tracking-tighter">ACTIVE</p></div>
+                    </div>
+                </div>
+                <div class="space-y-4">
+                    <textarea id="idea-input" class="w-full bg-white/5 border border-white/10 rounded-2xl p-6 text-sm outline-none focus:border-purple-400 min-h-[100px] resize-none custom-scrollbar" placeholder="Type your idea concept here..."></textarea>
+                    <input type="text" id="idea-link" class="w-full bg-white/5 border border-white/10 rounded-xl px-6 py-3 text-xs outline-none focus:border-purple-400" placeholder="Reference Link (Pinterest, Behance, etc.)">
+                    <button onclick="addIdea()" class="w-full bg-purple-400 text-black py-4 rounded-xl syne font-black text-xs uppercase tracking-widest active:scale-[0.98] transition-all">CAPTURE CONCEPT</button>
+                </div>
+            </div>
+            <div id="active-ideas-container" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            <div id="executed-ideas-history" class="space-y-3"></div>
+        </div>
+
+        <!-- VIEW 4: STRATEGY -->
+        <div id="view-strategy" class="hidden space-y-6">
+            <div class="glass p-8 border-l-4 border-l-purple-500">
+                <h2 class="syne text-2xl font-black text-purple-400 uppercase tracking-tighter mb-2">ROAD TO $50,000 STRATEGY</h2>
+                <p class="text-xs text-muted leading-relaxed">Peta jalan realistis untuk mencapai target dalam durasi 9 bulan (April - Desember 2026).</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="glass p-6"><p class="text-[9px] font-bold text-muted mb-2 uppercase tracking-widest">Monthly Target</p><p class="syne text-3xl font-black text-teal-400">$5,555+</p></div>
+                <div class="glass p-6"><p class="text-[9px] font-bold text-muted mb-2 uppercase tracking-widest">Daily Revenue Quota</p><p class="syne text-3xl font-black text-amber-400">$185+</p></div>
+                <div class="glass p-6"><p class="text-[9px] font-bold text-muted mb-2 uppercase tracking-widest">Total Goal</p><p class="syne text-3xl font-black text-money">$50,000</p></div>
+            </div>
+            <div class="glass p-8">
+                <h3 class="syne text-sm font-bold text-purple-400 uppercase mb-6 tracking-[0.2em] border-b border-white/5 pb-3">SALES COMBINATION MODELS</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                    <div class="space-y-4">
+                        <div class="bg-white/5 p-4 rounded-xl"><h4 class="syne text-[10px] font-bold text-amber-400 uppercase">Model A: Single Design</h4></div>
+                        <div class="px-2 space-y-2">
+                            <div class="flex justify-between text-xs font-bold"><span>Price:</span><span class="text-money">$70</span></div>
+                            <div class="flex justify-between text-xs font-bold border-t border-white/5 pt-2"><span>Needed:</span><span class="text-amber-400">~715 Units</span></div>
+                        </div>
+                    </div>
+                    <div class="space-y-4">
+                        <div class="bg-white/5 p-4 rounded-xl"><h4 class="syne text-[10px] font-bold text-teal-400 uppercase">Model B: Pack of 3</h4></div>
+                        <div class="px-2 space-y-2">
+                            <div class="flex justify-between text-xs font-bold"><span>Price:</span><span class="text-money">$400</span></div>
+                            <div class="flex justify-between text-xs font-bold border-t border-white/5 pt-2"><span>Needed:</span><span class="text-teal-400">125 Bundles</span></div>
+                        </div>
+                    </div>
+                    <div class="space-y-4">
+                        <div class="bg-white/5 p-4 rounded-xl"><h4 class="syne text-[10px] font-bold text-purple-400 uppercase">Model C: Pack of 6+2</h4></div>
+                        <div class="px-2 space-y-2">
+                            <div class="flex justify-between text-xs font-bold"><span>Price:</span><span class="text-money">$600</span></div>
+                            <div class="flex justify-between text-xs font-bold border-t border-white/5 pt-2"><span>Needed:</span><span class="text-purple-400">~84 Bundles</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW 5: BANK PROMPT -->
+        <div id="view-prompts" class="hidden space-y-6">
+            <div class="glass p-8">
+                <div class="flex justify-between items-center mb-6">
+                    <div><h3 class="syne text-xs font-bold text-teal-400 uppercase tracking-[0.3em] mb-1">BANK PROMPT STUDIO</h3></div>
+                    <div class="text-center px-4 py-2 bg-white/5 rounded-xl border border-white/5"><p id="prompts-count" class="syne text-lg font-bold text-teal-400">0</p></div>
+                </div>
+                <div class="space-y-4">
+                    <input type="text" id="prompt-title-input" class="w-full bg-white/5 border border-white/10 rounded-xl px-6 py-3 text-xs outline-none focus:border-teal-400" placeholder="Prompt Title">
+                    <textarea id="prompt-content-input" class="w-full bg-white/5 border border-white/10 rounded-2xl p-6 text-sm outline-none focus:border-teal-400 min-h-[120px] resize-none custom-scrollbar" placeholder="Full prompt content..."></textarea>
+                    <button onclick="addPrompt()" class="w-full bg-teal-400 text-black py-4 rounded-xl syne font-black text-xs uppercase tracking-widest active:scale-[0.98] transition-all">SAVE TO BANK</button>
+                </div>
+            </div>
+            <div id="prompts-list" class="grid grid-cols-1 gap-4"></div>
+        </div>
+
+        <!-- VIEW 6: INSIGHTS (ENHANCED) -->
+        <div id="view-insights" class="hidden space-y-8 animate-in fade-in duration-500">
+            <!-- Header Analysis -->
+            <div class="flex justify-between items-center bg-white/5 p-4 rounded-2xl border border-white/10">
+                <h3 class="syne font-bold uppercase text-purple-400 tracking-wider">FULL ANALYTICS SUMMARY</h3>
+                <select id="insight-month-selector" onchange="calculateInsights()" class="bg-transparent text-purple-400 font-bold outline-none cursor-pointer">
+                    <!-- Programmatically populated -->
+                </select>
+            </div>
+
+            <!-- Part 1: Monthly Summary -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="stat-grid-card">
+                    <span class="stat-label">Total Income</span>
+                    <span id="ins-month-income" class="stat-value text-money">$0</span>
+                </div>
+                <div class="stat-grid-card">
+                    <span class="stat-label">Avg Daily</span>
+                    <span id="ins-month-avg" class="stat-value text-teal-400">$0</span>
+                </div>
+                <div class="stat-grid-card">
+                    <span class="stat-label">Designs Created</span>
+                    <span id="ins-month-tasks" class="stat-value text-amber-400">0</span>
+                </div>
+                <div class="stat-grid-card">
+                    <span class="stat-label">Progress</span>
+                    <span id="ins-month-pct" class="stat-value text-purple-400">0%</span>
+                </div>
+            </div>
+
+            <!-- Part 2: Visual Charts -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="glass p-6 min-h-[300px] flex flex-col">
+                    <div class="flex justify-between items-center mb-4">
+                        <h4 class="syne text-[10px] font-black text-muted uppercase tracking-widest">REVENUE PROGRESS TRACKER</h4>
+                        <span id="ins-rev-label" class="text-[9px] font-bold text-money px-2 py-1 bg-money/10 rounded border border-money/20">$0 / $0</span>
+                    </div>
+                    <div class="flex-1 relative flex items-center"><canvas id="revenueChart"></canvas></div>
+                </div>
+                <div class="glass p-6 min-h-[300px] flex flex-col">
+                    <h4 class="syne text-[10px] font-black text-muted uppercase tracking-widest mb-4">EXECUTION FOCUS BALANCE</h4>
+                    <div class="flex-1 relative"><canvas id="radarChart"></canvas></div>
+                </div>
+            </div>
+
+            <!-- Part 3: Income Analysis & Activity -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="glass p-6 space-y-4">
+                    <h4 class="syne text-[10px] font-black text-muted uppercase tracking-widest border-b border-white/5 pb-2">Income Velocity Analysis</h4>
+                    <div class="space-y-3">
+                        <div class="flex justify-between items-center"><span class="text-xs text-slate-400">Highest Income Date:</span><span id="ins-high-date" class="text-xs font-bold text-money">---</span></div>
+                        <div class="flex justify-between items-center"><span class="text-xs text-slate-400">Comparison vs Prev:</span><span id="ins-vs-prev" class="text-xs font-bold">---</span></div>
+                        <div class="flex justify-between items-center"><span class="text-xs text-slate-400">Active Designs Created:</span><span id="ins-designs" class="text-xs font-bold text-teal-400">0</span></div>
+                    </div>
+                </div>
+                <div class="glass p-6 space-y-4">
+                    <h4 class="syne text-[10px] font-black text-muted uppercase tracking-widest border-b border-white/5 pb-2">Consistency & Spirit Trend</h4>
+                    <div class="space-y-3">
+                        <div class="flex justify-between items-center"><span class="text-xs text-slate-400">Most Productive Day:</span><span id="ins-prod-day" class="text-xs font-bold text-amber-400">---</span></div>
+                        <div class="flex justify-between items-center"><span class="text-xs text-slate-400">Trend Level:</span><span id="ins-trend-status" class="text-xs font-bold">---</span></div>
+                        <div class="flex justify-between items-center"><span class="text-xs text-slate-400">Spirit Consistency:</span><span id="ins-spirit-pct" class="text-xs font-bold text-purple-400">0%</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Part 4: Quarter Analysis -->
+            <div class="glass p-8">
+                <h3 class="syne text-[10px] font-bold text-purple-400 uppercase tracking-[0.3em] mb-6 border-b border-white/5 pb-3">QUARTERLY PERFORMANCE (9-MONTH ROADMAP)</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="q-card glass p-5 space-y-4">
+                        <div class="flex justify-between items-start">
+                            <span class="stat-label">Q1 (Apr-Jun)</span>
+                            <span id="q1-perf" class="perf-tag perf-low">---</span>
+                        </div>
+                        <p id="q1-val" class="syne text-xl font-bold text-money">$0</p>
+                        <div class="mini-progress-bg"><div id="q1-bar" class="mini-progress-fill"></div></div>
+                    </div>
+                    <div class="q-card glass p-5 space-y-4">
+                        <div class="flex justify-between items-start">
+                            <span class="stat-label">Q2 (Jul-Sep)</span>
+                            <span id="q2-perf" class="perf-tag perf-low">---</span>
+                        </div>
+                        <p id="q2-val" class="syne text-xl font-bold text-money">$0</p>
+                        <div class="mini-progress-bg"><div id="q2-bar" class="mini-progress-fill"></div></div>
+                    </div>
+                    <div class="q-card glass p-5 space-y-4">
+                        <div class="flex justify-between items-start">
+                            <span class="stat-label">Q3 (Oct-Dec)</span>
+                            <span id="q3-perf" class="perf-tag perf-low">---</span>
+                        </div>
+                        <p id="q3-val" class="syne text-xl font-bold text-money">$0</p>
+                        <div class="mini-progress-bg"><div id="q3-bar" class="mini-progress-fill"></div></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Part 5: Auto Insight Summary -->
+            <div class="insight-highlight-card">
+                <h4 class="syne text-[10px] font-black text-teal-400 uppercase tracking-widest mb-4">AUTOMATED STRATEGIC SUMMARY</h4>
+                <p id="ins-auto-summary" class="text-xs text-slate-400 leading-relaxed italic">Analyzing tracker data... silakan isi log harian untuk melihat kesimpulan strategi di sini.</p>
+            </div>
+        </div>
+
+        <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 glass px-6 py-3 text-[10px] syne font-bold text-amber-400 opacity-0 pointer-events-none transition-all z-[200] tracking-widest uppercase">COPIED</div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot, updateDoc, deleteDoc, query, orderBy } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = 'folluther-studio-tracker-pro';
+        const TASKS = [
+            {id:'m1', cat:'money', text:'Send 20 Cold Outreach'},
+            {id:'m2', cat:'money', text:'10 Follow-ups (D+3/D+7)'},
+            {id:'m3', cat:'money', text:'Pitch 3 Warm Leads'},
+            {id:'m4', cat:'money', text:'Push 1 Deal to Close'},
+            {id:'c1', cat:'creation', text:'Create 3 Designs for Sale'},
+            {id:'c2', cat:'creation', text:'Post Social Reels'},
+            {id:'c3', cat:'creation', text:'Deliver Active Client Work'},
+            {id:'c4', cat:'creation', text:'Sketch 5 Concept Ideas'},
+            {id:'g1', cat:'growth', text:'60m Deep Work Learning'},
+            {id:'g2', cat:'growth', text:'Audit Competitor Strategies'},
+            {id:'s1', cat:'system', text:'Update CRM/Tracker'},
+            {id:'s2', cat:'system', text:'Review & Prep Next Day'}
+        ];
+
+        const MONTH_NAMES = ["April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+        const YEAR = 2026;
+        const START_DATE = new Date('2026-04-01');
+        const END_DATE = new Date('2026-12-31');
+        const GOAL_TARGET = 50000;
+
+        let db, auth, user;
+        let mainChart, spiritChart, revenueChart, radarChart;
+        let allDaysData = {};
+        let allIdeasData = [];
+        let allPromptsData = [];
+        let viewDate = new Date().toISOString().split('T')[0];
+        let state = { done: [], notes: "", income: 0 };
+
+        async function init() {
+            startClocks();
+            generateRoadmap();
+            initCharts();
+            renderTaskItems();
+            populatePeriodSelector();
+            populateInsightMonthSelector();
+
+            const firebaseConfig = JSON.parse(window.__firebase_config || '{}');
+            if (firebaseConfig.apiKey) {
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+                
+                onAuthStateChanged(auth, async (u) => {
+                    if (u) {
+                        user = u;
+                        document.getElementById('sync-indicator').classList.add('sync-active');
+                        setupRealtimeListeners();
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                });
+            } else {
+                loadFromLocal();
+                switchDate(viewDate);
+            }
+        }
+
+        function setupRealtimeListeners() {
+            onSnapshot(doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'identity'), (s) => {
+                if (s.exists()) document.getElementById('user-id-display').innerText = s.data().alias;
+            });
+
+            onSnapshot(collection(db, 'artifacts', appId, 'users', user.uid, 'dailyStats'), (s) => {
+                s.docs.forEach(d => { allDaysData[d.id] = d.data(); });
+                updateUI();
+                if(!document.getElementById('view-insights').classList.contains('hidden')) calculateInsights();
+            });
+
+            onSnapshot(collection(db, 'artifacts', appId, 'users', user.uid, 'ideas'), (s) => {
+                allIdeasData = s.docs.map(d => d.data());
+                renderIdeas();
+            });
+
+            onSnapshot(collection(db, 'artifacts', appId, 'users', user.uid, 'prompts'), (s) => {
+                allPromptsData = s.docs.map(d => d.data());
+                renderPrompts();
+            });
+            
+            switchDate(viewDate);
+        }
+
+        async function switchDate(dateStr) {
+            viewDate = dateStr;
+            const dObj = new Date(viewDate);
+            
+            document.getElementById('date-display').innerText = dObj.toLocaleDateString('id-ID', { weekday: 'long', month: 'long', day: 'numeric' });
+            document.getElementById('introspection-label').innerText = `INTROSPECTION (${viewDate})`;
+            const diff = Math.floor((dObj - START_DATE) / 86400000) + 1;
+            document.getElementById('day-badge').innerText = `DAY ${diff > 0 ? diff : 'PREP'}`;
+
+            if (user) {
+                const snap = await getDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'dailyStats', viewDate));
+                state = snap.exists() ? snap.data() : { done: [], notes: "", income: 0 };
+            } else {
+                state = allDaysData[viewDate] || { done: [], notes: "", income: 0 };
+            }
+            renderState();
+            updateCalendarSelection();
+        }
+
+        function renderState() {
+            document.querySelectorAll('.task-item').forEach(el => {
+                const id = el.dataset.id;
+                el.classList.toggle('done', state.done.includes(id));
+            });
+            
+            const notesEl = document.getElementById('notes');
+            const incomeEl = document.getElementById('daily-income');
+            if (document.activeElement !== notesEl) notesEl.value = state.notes || "";
+            if (document.activeElement !== incomeEl) incomeEl.value = state.income || "";
+
+            const pct = Math.round((state.done.length / TASKS.length) * 100);
+            document.getElementById('total-pct').innerText = pct + "%";
+            if (mainChart) {
+                mainChart.data.datasets[0].data = [state.done.length, TASKS.length - state.done.length];
+                mainChart.update();
+            }
+
+            const mCount = state.done.filter(id => id.startsWith('m')).length;
+            const cCount = state.done.filter(id => id.startsWith('c')).length;
+            document.getElementById('stat-outreach').innerText = mCount >= 1 ? (mCount >= 2 ? '20/20' : '10/20') : '0/20';
+            document.getElementById('stat-design').innerText = `${cCount}/4`;
+            document.getElementById('stat-closing').innerText = state.done.includes('m4') ? '1/1' : '0/1';
+
+            updateUI();
+        }
+
+        async function save() {
+            if (user) {
+                await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'dailyStats', viewDate), state);
+            } else {
+                allDaysData[viewDate] = { ...state };
+                localStorage.setItem('folluther_days', JSON.stringify(allDaysData));
+            }
+            const s = document.getElementById('save-status');
+            s.style.opacity = 1;
+            setTimeout(() => s.style.opacity = 0, 1000);
+            updateUI();
+        }
+
+        window.toggleTask = (id) => {
+            const idx = state.done.indexOf(id);
+            if (idx > -1) state.done.splice(idx, 1);
+            else state.done.push(id);
+            renderState();
+            save();
+        }
+
+        window.saveIncome = () => {
+            state.income = parseFloat(document.getElementById('daily-income').value) || 0;
+            save();
+        }
+
+        window.saveNotes = () => {
+            state.notes = document.getElementById('notes').value;
+            save();
+        }
+
+        function updateUI() {
+            let totalRev = 0;
+            Object.values(allDaysData).forEach(d => totalRev += parseFloat(d.income || 0));
+            document.getElementById('total-revenue-accumulated').innerText = `$${totalRev.toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+            const progress = (totalRev / GOAL_TARGET) * 100;
+            document.getElementById('goal-pct-display').innerText = progress.toFixed(1) + "%";
+            document.getElementById('goal-progress-bar').style.width = Math.min(100, progress) + "%";
+            document.getElementById('remaining-target-display').innerText = `REMAINING: $${Math.max(0, GOAL_TARGET - totalRev).toLocaleString()}`;
+
+            MONTH_NAMES.forEach((name, i) => {
+                const mIdx = i + 3;
+                let mRev = 0;
+                Object.keys(allDaysData).forEach(k => {
+                    const d = new Date(k);
+                    if (d.getMonth() === mIdx && d.getFullYear() === YEAR) mRev += parseFloat(allDaysData[k].income || 0);
+                });
+                
+                const monthKey = name.toLowerCase().replace('mei', 'may');
+                const totalEl = document.getElementById(`total-${monthKey}`);
+                const barEl = document.getElementById(`bar-${monthKey}`);
+                const remEl = document.getElementById(`rem-${monthKey}`);
+                
+                const mGoal = GOAL_TARGET / 9;
+                if (totalEl) totalEl.innerText = `$${mRev.toLocaleString()}`;
+                if (barEl) barEl.style.width = Math.min(100, (mRev / mGoal) * 100) + "%";
+                if (remEl) {
+                    const rem = Math.max(0, mGoal - mRev);
+                    remEl.innerHTML = `Rem: $${Math.ceil(rem).toLocaleString()} <span class="pct-trigger">(${Math.round((mRev / mGoal) * 100)}%)</span>`;
+                }
+
+                document.querySelectorAll(`.calendar-day[data-month="${mIdx}"]`).forEach(el => {
+                    const dKey = el.dataset.date;
+                    const dData = allDaysData[dKey];
+                    if (dData && dData.done.length > 0) {
+                        el.classList.add('has-data');
+                        el.innerHTML = `<span>${el.dataset.day}</span><span class="pct-label">${Math.round((dData.done.length / TASKS.length) * 100)}%</span>`;
+                    }
+                });
+            });
+
+            updateSpiritChart();
+        }
+
+        function generateRoadmap() {
+            const container = document.getElementById('calendar-grid');
+            container.innerHTML = "";
+            MONTH_NAMES.forEach((name, i) => {
+                const mIdx = i + 3;
+                const monthKey = name.toLowerCase().replace('mei', 'may');
+                const section = document.createElement('div');
+                section.className = "space-y-2";
+                section.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <div><p class="text-[10px] uppercase font-bold text-slate-500">${name}</p><span id="rem-${monthKey}" class="target-label">Rem: $0</span></div>
+                        <p id="total-${monthKey}" class="text-[10px] font-bold income-glow">$0</p>
+                    </div>
+                    <div class="mini-progress-bg"><div id="bar-${monthKey}" class="mini-progress-fill"></div></div>
+                    <div id="cal-${monthKey}" class="grid grid-cols-7 gap-1"></div>
+                `;
+                container.appendChild(section);
+                const monthCal = section.querySelector(`#cal-${monthKey}`);
+                const firstDay = new Date(YEAR, mIdx, 1).getDay();
+                const daysInMonth = new Date(YEAR, mIdx + 1, 0).getDate();
+                for(let j=0; j<firstDay; j++) monthCal.appendChild(document.createElement('div'));
+                for(let d=1; d<=daysInMonth; d++) {
+                    const dayEl = document.createElement('div');
+                    const dStr = `${YEAR}-${String(mIdx + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                    dayEl.className = "calendar-day"; dayEl.dataset.date = dStr; dayEl.dataset.day = d; dayEl.dataset.month = mIdx; dayEl.innerText = d;
+                    dayEl.onclick = () => switchDate(dStr); monthCal.appendChild(dayEl);
+                }
+            });
+        }
+
+        function updateCalendarSelection() {
+            document.querySelectorAll('.calendar-day').forEach(el => {
+                el.classList.toggle('active', el.dataset.date === viewDate);
+                el.classList.toggle('today', el.dataset.date === new Date().toISOString().split('T')[0]);
+            });
+        }
+
+        function populateInsightMonthSelector() {
+            const sel = document.getElementById('insight-month-selector');
+            if(!sel) return;
+            MONTH_NAMES.forEach((m, i) => {
+                const opt = document.createElement('option');
+                opt.value = i + 3; // Start April
+                opt.innerText = m.toUpperCase();
+                sel.appendChild(opt);
+            });
+            sel.value = new Date().getMonth();
+        }
+
+        window.calculateInsights = () => {
+            const selMonth = parseInt(document.getElementById('insight-month-selector').value);
+            const mDataKeys = Object.keys(allDaysData).filter(k => new Date(k).getMonth() === selMonth);
+            
+            // 1. Monthly Summary
+            let totalIncome = 0;
+            let totalTasks = 0;
+            let totalDesignsCreated = 0; // NEW: Quantitative designs count
+            let catBalance = { money:0, creation:0, growth:0, system:0 };
+            let highIncome = 0;
+            let highDate = "---";
+            let highProd = 0;
+            let prodDay = "---";
+            let daysActive = 0;
+
+            mDataKeys.forEach(k => {
+                const d = allDaysData[k];
+                const inc = parseFloat(d.income || 0);
+                totalIncome += inc;
+                totalTasks += d.done.length;
+                
+                // Connection Logic: if 'c1' (Create 3 designs) is checked, add 3 designs to counter
+                if (d.done.includes('c1')) {
+                    totalDesignsCreated += 3;
+                }
+
+                d.done.forEach(taskId => {
+                    const t = TASKS.find(x => x.id === taskId);
+                    if(t) {
+                        catBalance[t.cat]++;
+                    }
+                });
+                
+                if(inc > highIncome) { highIncome = inc; highDate = k; }
+                if(d.done.length > highProd) { highProd = d.done.length; prodDay = k; }
+                if(d.done.length > 0) daysActive++;
+            });
+
+            const daysInMonth = new Date(YEAR, selMonth + 1, 0).getDate();
+            const avgDaily = totalIncome / daysInMonth;
+            const mGoal = GOAL_TARGET / 9;
+            const mPct = (totalIncome / mGoal) * 100;
+
+            document.getElementById('ins-month-income').innerText = `$${totalIncome.toLocaleString()}`;
+            document.getElementById('ins-month-avg').innerText = `$${Math.round(avgDaily).toLocaleString()}`;
+            document.getElementById('ins-month-tasks').innerText = totalDesignsCreated; // Shows total designs instead of task count
+            document.getElementById('ins-month-pct').innerText = mPct.toFixed(1) + "%";
+
+            // Update Charts
+            if (revenueChart) {
+                revenueChart.data.datasets[0].data = [totalIncome];
+                revenueChart.options.scales.x.max = mGoal;
+                revenueChart.update();
+                document.getElementById('ins-rev-label').innerText = `$${totalIncome.toLocaleString()} / $${mGoal.toLocaleString()}`;
+            }
+            if (radarChart) {
+                radarChart.data.datasets[0].data = [catBalance.money, catBalance.creation, catBalance.growth, catBalance.system];
+                radarChart.update();
+            }
+
+            // 2. Income Analysis
+            document.getElementById('ins-high-date').innerText = highDate;
+            document.getElementById('ins-designs').innerText = totalDesignsCreated;
+            
+            // vs Prev Month
+            const prevMonth = selMonth - 1;
+            let prevIncome = 0;
+            Object.keys(allDaysData).forEach(k => { if(new Date(k).getMonth() === prevMonth) prevIncome += parseFloat(allDaysData[k].income || 0); });
+            const diffEl = document.getElementById('ins-vs-prev');
+            if(prevIncome === 0) {
+                diffEl.innerText = "NO DATA"; diffEl.style.color = "var(--muted)";
+            } else {
+                const diff = ((totalIncome - prevIncome) / prevIncome) * 100;
+                diffEl.innerText = (diff >= 0 ? '+' : '') + diff.toFixed(1) + "%";
+                diffEl.style.color = diff >= 0 ? "var(--money)" : "var(--red)";
+            }
+
+            // 3. Activity Trend
+            document.getElementById('ins-prod-day').innerText = prodDay;
+            const spiritPct = daysActive > 0 ? Math.round((totalTasks / (daysActive * TASKS.length)) * 100) : 0;
+            document.getElementById('ins-spirit-pct').innerText = spiritPct + "%";
+            
+            const trendEl = document.getElementById('ins-trend-status');
+            if(spiritPct > 70) { trendEl.innerText = "STABLE HIGH"; trendEl.style.color = "var(--teal)"; }
+            else if(spiritPct > 40) { trendEl.innerText = "INCREASING"; trendEl.style.color = "var(--amber)"; }
+            else { trendEl.innerText = "DECLINING"; trendEl.style.color = "var(--red)"; }
+
+            // 4. Quarter Analysis
+            const calculateQ = (months) => {
+                let qSum = 0;
+                months.forEach(mIdx => {
+                    Object.keys(allDaysData).forEach(k => { if(new Date(k).getMonth() === mIdx) qSum += parseFloat(allDaysData[k].income || 0); });
+                });
+                return qSum;
+            };
+
+            const q1Val = calculateQ([3, 4, 5]);
+            const q2Val = calculateQ([6, 7, 8]);
+            const q3Val = calculateQ([9, 10, 11]);
+            const qTarget = GOAL_TARGET / 3;
+
+            const updateQ = (id, val) => {
+                document.getElementById(`${id}-val`).innerText = `$${val.toLocaleString()}`;
+                const pct = (val / qTarget) * 100;
+                document.getElementById(`${id}-bar`).style.width = Math.min(100, pct) + "%";
+                const tag = document.getElementById(`${id}-perf`);
+                tag.className = "perf-tag " + (pct > 66 ? "perf-high" : (pct > 33 ? "perf-med" : "perf-low"));
+                tag.innerText = (pct > 66 ? "HIGH" : (pct > 33 ? "MEDIUM" : "LOW"));
+            };
+
+            updateQ('q1', q1Val); updateQ('q2', q2Val); updateQ('q3', q3Val);
+
+            // 5. Auto Summary
+            const summaryEl = document.getElementById('ins-auto-summary');
+            let summaryText = `Bulan ${MONTH_NAMES[selMonth - 3]} menunjukkan performa `;
+            if(mPct > 80) summaryText += `EXCEPTIONAL. Fokus pada scaling outreach. `;
+            else if(mPct > 40) summaryText += `MODERATE. Butuh peningkatan pada closing deal. `;
+            else summaryText += `CRITICAL. Evaluasi kembali daily engine Anda. `;
+            
+            summaryText += `Hari paling produktif jatuh pada ${prodDay === "---" ? "belum tercatat" : prodDay} dengan spirit consistency sebesar ${spiritPct}%. `;
+            summaryText += `Anda telah menghasilkan total ${totalDesignsCreated} desain baru bulan ini. `;
+            if(totalDesignsCreated < 15) summaryText += `Disarankan menambah stok desain di Brain Dump untuk konten harian agar brand presence tetap kuat.`;
+            
+            summaryEl.innerText = summaryText;
+        };
+
+        window.setView = (mode) => {
+            ['daily', 'review', 'ideas', 'strategy', 'prompts', 'insights'].forEach(v => {
+                const el = document.getElementById('view-' + v);
+                const btn = document.getElementById('btn-' + v);
+                if(el) el.classList.toggle('hidden', v !== mode);
+                if(btn) btn.classList.toggle('active', v === mode);
+            });
+            if (mode === 'insights') calculateInsights();
+            if (mode === 'review') loadReview();
+        };
+
+        window.addIdea = async () => {
+            const input = document.getElementById('idea-input');
+            const linkInput = document.getElementById('idea-link');
+            if (!input.value.trim()) return;
+            const id = crypto.randomUUID();
+            const idea = { id, text: input.value, link: linkInput.value, done: false, timestamp: new Date().toLocaleDateString('id-ID', {day:'2-digit', month:'short'}), created: Date.now() };
+            if (user) await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'ideas', id), idea);
+            input.value = ""; linkInput.value = ""; showToast("IDEA CAPTURED");
+        };
+
+        window.toggleIdea = async (id) => {
+            const idea = allIdeasData.find(i => i.id === id);
+            if (!idea) return;
+            idea.done = !idea.done;
+            if (user) await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'ideas', id), idea);
+        };
+
+        function renderIdeas() {
+            const activeCont = document.getElementById('active-ideas-container');
+            const historyCont = document.getElementById('executed-ideas-history');
+            activeCont.innerHTML = ""; historyCont.innerHTML = "";
+            const active = allIdeasData.filter(i => !i.done).sort((a,b) => b.created - a.created);
+            const done = allIdeasData.filter(i => i.done).sort((a,b) => b.created - a.created);
+            document.getElementById('ideas-count-active').innerText = active.length;
+            active.forEach(i => {
+                const card = document.createElement('div');
+                card.className = "idea-card flex items-start gap-4";
+                card.onclick = () => toggleIdea(i.id);
+                card.innerHTML = `<div class="checkbox-custom mt-1"></div><div><p class="text-[8px] uppercase tracking-widest text-purple-400 font-bold mb-1">${i.timestamp}</p><p class="text-xs font-medium">${i.text}</p>${i.link ? `<a href="${i.link}" target="_blank" class="ref-link-btn" onclick="event.stopPropagation()">VIEW REF</a>` : ''}</div>`;
+                activeCont.appendChild(card);
+            });
+            if (done.length > 0) {
+                const hBtn = document.createElement('button');
+                hBtn.className = "history-accordion-btn";
+                hBtn.innerHTML = `<span>ARCHIVE (${done.length})</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m6 9 6 6 6-6"/></svg>`;
+                hBtn.onclick = () => document.getElementById('archive-box').classList.toggle('open');
+                historyCont.appendChild(hBtn);
+                const hBox = document.createElement('div');
+                hBox.id = "archive-box";
+                hBox.className = "history-content grid grid-cols-1 md:grid-cols-2 gap-4";
+                done.forEach(i => { hBox.innerHTML += `<div class="idea-card done flex items-start gap-4" onclick="toggleIdea('${i.id}')"><div class="checkbox-custom mt-1"></div><div><p class="text-xs">${i.text}</p></div></div>`; });
+                historyCont.appendChild(hBox);
+            }
+        }
+
+        window.addPrompt = async () => {
+            const t = document.getElementById('prompt-title-input');
+            const c = document.getElementById('prompt-content-input');
+            if (!t.value || !c.value) return;
+            const id = crypto.randomUUID();
+            const p = { id, title: t.value, content: c.value, created: Date.now() };
+            if (user) await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'prompts', id), p);
+            t.value = ""; c.value = ""; showToast("PROMPT SAVED");
+        };
+
+        window.copyPrompt = (content) => {
+            const el = document.createElement('textarea');
+            el.value = content; document.body.appendChild(el); el.select();
+            document.execCommand('copy'); document.body.removeChild(el); showToast("COPIED");
+        };
+
+        function renderPrompts() {
+            const list = document.getElementById('prompts-list');
+            list.innerHTML = "";
+            document.getElementById('prompts-count').innerText = allPromptsData.length;
+            allPromptsData.sort((a,b) => b.created - a.created).forEach(p => {
+                const div = document.createElement('div');
+                div.className = "prompt-card space-y-3";
+                div.innerHTML = `<div class="flex justify-between"><h4 class="prompt-title">${p.title}</h4><button onclick="copyPrompt(\`${p.content.replace(/`/g, '\\`')}\`)" class="text-teal-400 font-bold text-[9px] uppercase hover:underline">Copy</button></div><p class="prompt-content">${p.content}</p>`;
+                list.appendChild(div);
+            });
+        }
+
+        function initCharts() {
+            const ringCtx = document.getElementById('mainRing').getContext('2d');
+            mainChart = new Chart(ringCtx, { type: 'doughnut', data: { datasets: [{ data: [0, 100], backgroundColor: ['#f5c542', 'rgba(255,255,255,0.03)'], borderWidth: 0, borderRadius: 20 }] }, options: { cutout: '80%', plugins: { tooltip: { enabled: false } }, responsive: true, maintainAspectRatio: false } });
+            
+            const spiritCtx = document.getElementById('spiritChart').getContext('2d');
+            spiritChart = new Chart(spiritCtx, { type: 'line', data: { labels: [], datasets: [{ data: [], borderColor: '#a78bfa', backgroundColor: 'rgba(167, 139, 250, 0.1)', borderWidth: 3, pointRadius: 2, tension: 0.4, fill: true }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { display: false, beginAtZero: true, max: 100 }, x: { grid: { display: false }, ticks: { color: '#62627a', font: { size: 9 } } } } } });
+
+            const revCtx = document.getElementById('revenueChart').getContext('2d');
+            const revGrad = revCtx.createLinearGradient(0, 0, 400, 0);
+            revGrad.addColorStop(0, '#4ade80');
+            revGrad.addColorStop(1, '#00e5a0');
+
+            revenueChart = new Chart(revCtx, {
+                type: 'bar',
+                data: { labels: ['PROGRESS'], datasets: [{ data: [0], backgroundColor: revGrad, borderRadius: 20, barThickness: 40 }] },
+                options: { 
+                    indexAxis: 'y',
+                    responsive: true, maintainAspectRatio: false, 
+                    plugins: { legend: { display: false }, tooltip: { enabled: true } }, 
+                    scales: { 
+                        x: { beginAtZero: true, max: 5555, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#62627a', font: { size: 10 } } },
+                        y: { display: false }
+                    } 
+                }
+            });
+
+            const radarCtx = document.getElementById('radarChart').getContext('2d');
+            radarChart = new Chart(radarCtx, {
+                type: 'radar',
+                data: { labels: ['Money', 'Creation', 'Growth', 'System'], datasets: [{ data: [0, 0, 0, 0], borderColor: '#a78bfa', backgroundColor: 'rgba(167, 139, 250, 0.2)', borderWidth: 2, pointRadius: 3, pointBackgroundColor: '#a78bfa' }] },
+                options: { 
+                    responsive: true, maintainAspectRatio: false, 
+                    plugins: { legend: { display: false } },
+                    scales: { r: { angleLines: { color: 'rgba(255,255,255,0.05)' }, grid: { color: 'rgba(255,255,255,0.1)' }, pointLabels: { color: '#62627a', font: { size: 9, weight: 'bold' } }, ticks: { display: false, stepSize: 5 } } } 
+                }
+            });
+        }
+
+        function updateSpiritChart() {
+            if (!spiritChart) return;
+            const d = new Date(viewDate);
+            const m = d.getMonth();
+            const y = d.getFullYear();
+            const daysInMonth = new Date(y, m+1, 0).getDate();
+            const labels = Array.from({length: daysInMonth}, (_, i) => i+1);
+            const data = labels.map(day => {
+                const k = `${y}-${String(m+1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                const entry = allDaysData[k];
+                return entry ? (entry.done.length / TASKS.length) * 100 : 0;
+            });
+            spiritChart.data.labels = labels;
+            spiritChart.data.datasets[0].data = data;
+            spiritChart.update();
+            const activeDays = data.filter(v => v > 0);
+            const avg = activeDays.length ? Math.round(activeDays.reduce((a,b)=>a+b,0)/activeDays.length) : 0;
+            document.getElementById('consistency-val').innerText = `${avg}% AVG`;
+        }
+
+        function renderTaskItems() {
+            TASKS.forEach(t => {
+                const div = document.createElement('div');
+                div.className = "task-item flex items-start gap-4 p-3 rounded-xl hover:bg-white/5 cursor-pointer";
+                div.dataset.id = t.id;
+                div.innerHTML = `<div class="checkbox-custom mt-0.5"></div><span class="text-sm font-medium leading-tight">${t.text}</span>`;
+                div.onclick = () => toggleTask(t.id);
+                document.getElementById('cat-' + t.cat).appendChild(div);
+            });
+        }
+
+        function populatePeriodSelector() {
+            const sel = document.getElementById('review-period');
+            MONTH_NAMES.forEach(m => { for(let w=1; w<=4; w++) { const opt = document.createElement('option'); opt.value = `${m} - Week ${w}`; opt.innerText = `${m} - Week ${w}`; sel.appendChild(opt); } });
+        }
+
+        window.loadReview = async () => {
+            const p = document.getElementById('review-period').value;
+            let reviewData = { s: "", w: "", o: "", t: "" };
+            if (user) { const snap = await getDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'reviews', p)); if (snap.exists()) reviewData = snap.data(); }
+            ['s','w','o','t'].forEach(k => document.getElementById('swot-'+k).value = reviewData[k] || "");
+            renderLogTable(p);
+        }
+
+        window.saveReview = async () => {
+            const p = document.getElementById('review-period').value;
+            const data = { s: document.getElementById('swot-s').value, w: document.getElementById('swot-w').value, o: document.getElementById('ins-vs-prev').value, t: document.getElementById('swot-t').value };
+            if (user) await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'reviews', p), data);
+        }
+
+        function renderLogTable(period) {
+            const table = document.getElementById('weekly-log-table');
+            table.innerHTML = "";
+            Object.keys(allDaysData).sort().reverse().forEach(k => {
+                const d = allDaysData[k];
+                const row = document.createElement('tr');
+                row.innerHTML = `<td class="text-xs font-bold">${k}</td><td class="text-xs text-money font-black">$${(d.income || 0).toLocaleString()}</td><td class="text-xs"><span class="bg-amber-400 text-black px-1 rounded font-bold">${Math.round(d.done.length/TASKS.length*100)}%</span></td><td class="text-[10px] italic text-muted">${d.notes ? d.notes.substring(0, 30)+'...' : '---'}</td>`;
+                table.appendChild(row);
+            });
+        }
+
+        function startClocks() { const tick = () => { const now = new Date(); document.getElementById('clock-jkt').innerText = now.toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta' }); document.getElementById('clock-usa').innerText = now.toLocaleTimeString('en-GB', { timeZone: 'America/New_York' }); }; setInterval(tick, 1000); tick(); }
+        function showToast(msg) { const t = document.getElementById('toast'); t.innerText = msg; t.style.opacity = 1; setTimeout(() => t.style.opacity = 0, 2000); }
+        window.saveAlias = async () => { const alias = document.getElementById('new-alias-input').value; if (user) await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'identity'), { alias }); closeModal(); };
+        window.openModal = () => document.getElementById('name-modal').style.display = 'flex';
+        window.closeModal = () => document.getElementById('name-modal').style.display = 'none';
+        window.jumpToToday = () => switchDate(new Date().toISOString().split('T')[0]);
+        window.manualSave = save;
+        function loadFromLocal() { allDaysData = JSON.parse(localStorage.getItem('folluther_days') || '{}'); updateUI(); }
+        window.onload = init;
+    </script>
+</body>
+</html>
